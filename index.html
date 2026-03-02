@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swimming Fish</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+        
+        body {
+            font-family: 'Fredoka One', cursive;
+            touch-action: none; /* Mencegah scroll saat bermain di HP */
+            user-select: none; /* Mencegah teks terpilih secara tidak sengaja */
+            background-color: #0369a1; /* Diubah agar senada dengan laut */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            height: 100dvh; /* Mendukung tinggi layar penuh di mobile */
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100dvh; /* Mengisi layar sepenuhnya tanpa kotak hitam */
+            background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 40%, #1e3a8a 100%);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            background: rgba(0, 0, 0, 0.4);
+            transition: opacity 0.3s;
+        }
+
+        .ui-content {
+            pointer-events: auto;
+            text-align: center;
+            padding: 15px;
+            width: 92%; /* Sedikit lebih lebar untuk margin aman */
+            max-width: 300px; /* Maksimal lebar dikurangi agar pas di layar kecil */
+            box-sizing: border-box;
+        }
+
+        .btn {
+            background: #fbbf24;
+            color: #78350f;
+            border: 4px solid #f59e0b;
+            padding: 10px 16px;
+            border-radius: 999px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+            margin: 8px 0;
+            width: 100%;
+            text-shadow: 1px 1px 0px rgba(255,255,255,0.5);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            white-space: normal;
+            line-height: 1.2;
+            box-sizing: border-box;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+            background: #f59e0b;
+        }
+
+        .char-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr); /* 4 kolom agar rapat */
+            gap: 10px;
+            margin-top: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 5px;
+        }
+
+        /* Kustomisasi Scrollbar */
+        .char-grid::-webkit-scrollbar { width: 8px; }
+        .char-grid::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 4px; }
+        .char-grid::-webkit-scrollbar-thumb { background: #fbbf24; border-radius: 4px; }
+
+        .char-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 3px solid transparent;
+            border-radius: 12px;
+            font-size: 2.2rem; /* Ukuran emoji besar */
+            padding: 10px 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            aspect-ratio: 1/1;
+        }
+
+        .char-btn:hover { background: rgba(255, 255, 255, 0.4); }
+
+        .char-btn.selected {
+            border-color: #fbbf24;
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(1.1);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+        
+        /* Animasi mengambang untuk judul */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .title-anim {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Tampilan Skor Saat Bermain -->
+    <div id="hud" class="absolute top-5 left-0 w-full text-center text-4xl text-white font-bold drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)] z-10 pointer-events-none hidden">
+        0
+    </div>
+
+    <!-- Menu Utama -->
+    <div id="main-menu" class="ui-layer z-20">
+        <div class="ui-content">
+            <!-- Ukuran teks disesuaikan agar tidak meluap di layar kecil -->
+            <h1 class="text-2xl sm:text-4xl text-white font-bold mb-2 title-anim drop-shadow-[0_4px_4px_rgba(0,0,0,0.8)]">Swimming <span class="text-yellow-300">Fish</span></h1>
+            <p class="text-sm sm:text-base text-blue-200 mb-6 drop-shadow-md">Hindari Tiang Ungu!</p>
+            <button class="btn" onclick="startGame()">Mulai Berenang</button>
+            <button class="btn !bg-cyan-400 !border-cyan-500 !text-cyan-900" onclick="showScreen('char-menu')">Pilih Karakter</button>
+        </div>
+    </div>
+
+    <!-- Menu Pilih Karakter -->
+    <div id="char-menu" class="ui-layer z-20 hidden">
+        <div class="ui-content bg-blue-900/90 rounded-3xl border-4 border-blue-500 shadow-2xl p-4 sm:p-6">
+            <h2 class="text-lg sm:text-2xl text-white font-bold drop-shadow-md">Pilih Hewan</h2>
+            <div class="char-grid" id="character-list">
+                <!-- Karakter diisi via JS -->
+            </div>
+            <button class="btn mt-4" onclick="showScreen('main-menu')">Kembali</button>
+        </div>
+    </div>
+
+    <!-- Menu Game Over -->
+    <div id="game-over-menu" class="ui-layer z-20 hidden">
+        <div class="ui-content bg-red-900/90 rounded-3xl border-4 border-red-500 shadow-2xl p-4 sm:p-6">
+            <!-- Teks diperkecil sedkit untuk layar kecil (text-2xl) -->
+            <h2 class="text-2xl sm:text-3xl text-white font-bold mb-3 drop-shadow-md">Yahh Nabrak!</h2>
+            
+            <div class="bg-black/30 rounded-xl p-3 mb-4">
+                <p class="text-sm sm:text-base text-yellow-200">Skor Kamu</p>
+                <p id="final-score" class="text-3xl sm:text-4xl text-white font-bold drop-shadow-md leading-none mb-2 mt-1">0</p>
+                
+                <p class="text-xs sm:text-sm text-yellow-200 mt-2">Skor Tertinggi</p>
+                <p id="best-score" class="text-lg sm:text-2xl text-white font-bold drop-shadow-md leading-none mt-1">0</p>
+            </div>
+
+            <button class="btn" onclick="startGame()">Main Lagi</button>
+            <button class="btn !bg-cyan-400 !border-cyan-500 !text-cyan-900 mt-2" onclick="showScreen('main-menu')">Menu Utama</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let C_WIDTH = window.innerWidth;
+    let C_HEIGHT = window.innerHeight;
+    canvas.width = C_WIDTH;
+    canvas.height = C_HEIGHT;
+
+    // --- VARIABEL GAME FISIKA RESPONSIF ---
+    let p_radius, p_gravity, p_jump, pipe_width, pipe_gap, pipe_speed, pipe_spawn_dist, floor_height;
+
+    function calculateScale() {
+        C_WIDTH = window.innerWidth;
+        C_HEIGHT = window.innerHeight;
+        canvas.width = C_WIDTH;
+        canvas.height = C_HEIGHT;
+        
+        // Fisika mengikuti tinggi layar agar selalu proporsional
+        p_radius = Math.max(16, C_HEIGHT * 0.025);     // Radius ikan: 2.5% tinggi layar
+        p_gravity = C_HEIGHT * 0.00045;                // Gravitasi jatuh
+        p_jump = C_HEIGHT * -0.0085;                   // Kekuatan lompat ke atas
+        
+        // Ukuran rintangan mengikuti persentase layar
+        pipe_width = Math.max(60, Math.min(100, C_WIDTH * 0.12)); 
+        pipe_gap = C_HEIGHT * 0.28;                    // Celah tiang: 28% tinggi layar
+        pipe_speed = Math.max(2.5, C_WIDTH * 0.005);   // Kecepatan tiang geser
+        pipe_spawn_dist = Math.max(250, C_WIDTH * 0.45); // Jarak tiang satu ke tiang lainnya
+        floor_height = Math.max(40, C_HEIGHT * 0.08);  // Tinggi pasir 8% dari layar
+        
+        player.radius = p_radius;
+        initDecorations(); // Tata ulang dekorasi saat ukuran layar berganti
+    }
+
+    // Hitung ulang jika layar dibalik/diubah ukurannya
+    window.addEventListener('resize', calculateScale);
+
+    // --- VARIABEL GAME STATUS ---
+    let frames = 0;
+    let gameState = 'START'; 
+    let score = 0;
+    let bestScore = localStorage.getItem('swimmingFishBestScore') || 0;
+    
+    const characters = [
+        { id: 'fish', emoji: '🐟', name: 'Ikan Mas' },
+        { id: 'puffer', emoji: '🐡', name: 'Ikan Buntal' },
+        { id: 'shark', emoji: '🦈', name: 'Hiu Ganas' },
+        { id: 'turtle', emoji: '🐢', name: 'Penyu' },
+        { id: 'octopus', emoji: '🐙', name: 'Gurita' },
+        { id: 'crab', emoji: '🦀', name: 'Kepiting' },
+        { id: 'dolphin', emoji: '🐬', name: 'Lumba-lumba' },
+        { id: 'whale', emoji: '🐳', name: 'Paus Biru' }
+    ];
+    let selectedCharIndex = 0;
+
+    const player = {
+        x: 100, y: 350, radius: 16, velocity: 0, rotation: 0
+    };
+    const pipes = [];
+    const seaweeds = [];
+    const bottomShells = [];
+    const bubbles = [];
+
+    // Fungsi membuat dekorasi
+    function initDecorations() {
+        seaweeds.length = 0;
+        let numSeaweeds = Math.floor(C_WIDTH / 40);
+        for(let i=0; i<numSeaweeds; i++) {
+            seaweeds.push({
+                x: 10 + Math.random() * (C_WIDTH - 20),
+                height: floor_height + Math.random() * (C_HEIGHT * 0.12),
+                speed: 0.02 + Math.random() * 0.03,
+                offset: Math.random() * Math.PI * 2,
+                color: Math.random() > 0.5 ? '#15803d' : '#166534'
+            });
+        }
+
+        bottomShells.length = 0;
+        let numShells = Math.floor(C_WIDTH / 80);
+        for(let i=0; i<numShells; i++) {
+            bottomShells.push({
+                x: 20 + Math.random() * (C_WIDTH - 40),
+                y: C_HEIGHT - floor_height + 10 + Math.random() * (floor_height * 0.5),
+                emoji: Math.random() > 0.5 ? '🐚' : '🦪',
+                size: Math.max(14, C_HEIGHT * 0.02) + Math.random() * 8,
+                rotation: (Math.random() - 0.5) * 1.5
+            });
+        }
+
+        bubbles.length = 0;
+        let numBubbles = Math.floor(C_WIDTH / 30);
+        for(let i=0; i<numBubbles; i++) {
+            bubbles.push({
+                x: Math.random() * C_WIDTH,
+                y: Math.random() * C_HEIGHT,
+                r: Math.random() * (C_HEIGHT * 0.008) + 2,
+                speed: Math.random() * 1 + 0.5
+            });
+        }
+    }
+
+    // --- INISIALISASI UI ---
+    function initUI() {
+        const charList = document.getElementById('character-list');
+        charList.innerHTML = '';
+        characters.forEach((c, index) => {
+            const btn = document.createElement('button');
+            btn.className = `char-btn ${index === selectedCharIndex ? 'selected' : ''}`;
+            btn.innerHTML = c.emoji;
+            btn.onclick = () => selectCharacter(index);
+            charList.appendChild(btn);
+        });
+        document.getElementById('best-score').innerText = bestScore;
+    }
+
+    function selectCharacter(index) {
+        selectedCharIndex = index;
+        initUI();
+    }
+
+    function showScreen(screenId) {
+        document.getElementById('main-menu').classList.add('hidden');
+        document.getElementById('char-menu').classList.add('hidden');
+        document.getElementById('game-over-menu').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        
+        if(screenId) {
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+    }
+
+    // --- KONTROL GAME ---
+    function startGame() {
+        gameState = 'PLAYING';
+        player.x = C_WIDTH * 0.2; // Mulai dari sisi 20% layar kiri
+        player.y = C_HEIGHT / 2;
+        player.velocity = 0;
+        player.rotation = 0;
+        pipes.length = 0;
+        score = 0;
+        frames = 0;
+        
+        showScreen('');
+        document.getElementById('hud').classList.remove('hidden');
+        updateHUD();
+        
+        addPipe();
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        if(score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('swimmingFishBestScore', bestScore);
+        }
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('best-score').innerText = bestScore;
+        setTimeout(() => showScreen('game-over-menu'), 300);
+    }
+
+    function flap() {
+        if (gameState === 'PLAYING') {
+            player.velocity = p_jump; // Gunakan gaya lompat yang responsif
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if(e.code === 'Space') { flap(); e.preventDefault(); }
+    });
+
+    const gameContainer = document.getElementById('game-container');
+    gameContainer.addEventListener('mousedown', (e) => {
+        if(e.target.tagName !== 'BUTTON') flap();
+    });
+    gameContainer.addEventListener('touchstart', (e) => {
+        if(e.target.tagName !== 'BUTTON') { flap(); e.preventDefault(); }
+    }, {passive: false});
+
+    // --- LOGIKA GAME ---
+    function addPipe() {
+        let minPipeHeight = Math.max(40, C_HEIGHT * 0.1);
+        let maxPos = C_HEIGHT - floor_height - minPipeHeight - pipe_gap;
+        
+        if (maxPos < minPipeHeight) maxPos = minPipeHeight + 10;
+        
+        let gapTop = Math.floor(Math.random() * (maxPos - minPipeHeight + 1) + minPipeHeight);
+        
+        pipes.push({
+            x: C_WIDTH,
+            topHeight: gapTop,
+            bottomY: gapTop + pipe_gap,
+            passed: false
+        });
+    }
+
+    function update() {
+        if (gameState !== 'PLAYING') return;
+        frames++;
+
+        // Fisika
+        player.velocity += p_gravity;
+        player.y += player.velocity;
+        player.rotation = Math.max(-0.2, Math.min(0.4, player.velocity * 0.08));
+
+        // Tabrak Tanah/Atap
+        if (player.y + p_radius >= C_HEIGHT - floor_height || player.y - p_radius <= 0) {
+            gameOver();
+        }
+
+        // Generate Pipa Baru berdasarkan jarak (bukan frame lagi) agar stabil di layar lebar
+        if (pipes.length === 0) {
+            addPipe();
+        } else {
+            let lastPipe = pipes[pipes.length - 1];
+            if (C_WIDTH - lastPipe.x >= pipe_spawn_dist) {
+                addPipe();
+            }
+        }
+
+        for (let i = 0; i < pipes.length; i++) {
+            let p = pipes[i];
+            p.x -= pipe_speed;
+
+            let hitRadius = p_radius * 0.7; // Radius kotak tabrakan 70% dari gambar
+            
+            let hitTop = (player.x + hitRadius > p.x) && 
+                         (player.x - hitRadius < p.x + pipe_width) && 
+                         (player.y - hitRadius < p.topHeight);
+                         
+            let hitBottom = (player.x + hitRadius > p.x) && 
+                            (player.x - hitRadius < p.x + pipe_width) && 
+                            (player.y + hitRadius > p.bottomY);
+
+            if (hitTop || hitBottom) gameOver();
+
+            if (p.x + pipe_width < player.x && !p.passed) {
+                score++; p.passed = true; updateHUD();
+            }
+
+            if (p.x + pipe_width < 0) {
+                pipes.shift(); i--;
+            }
+        }
+
+        // Update Gelembung
+        bubbles.forEach(b => {
+            b.y -= b.speed;
+            if(b.y < -10) { b.y = C_HEIGHT + 10; b.x = Math.random() * C_WIDTH; }
+        });
+    }
+
+    function updateHUD() {
+        document.getElementById('hud').innerText = score;
+    }
+
+    // --- MENGGAMBAR (RENDER) ---
+    function drawShellObstacle(ctx, x, y, width, height, isTop) {
+        let grad = ctx.createLinearGradient(x, 0, x + width, 0);
+        grad.addColorStop(0, '#5b21b6'); 
+        grad.addColorStop(0.5, '#c4b5fd'); 
+        grad.addColorStop(1, '#4c1d95'); 
+        
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, width, height);
+        
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for(let i = y + (isTop ? 10 : 30); i < y + height - 20; i += 30) {
+            ctx.moveTo(x, i);
+            ctx.quadraticCurveTo(x + width/2, i + 10, x + width, i);
+        }
+        ctx.stroke();
+
+        let edgeY = isTop ? y + height : y;
+        let shellHeight = Math.max(15, width * 0.35); // Ujung kerang responsif
+        
+        ctx.fillStyle = '#8b5cf6';
+        ctx.beginPath();
+        if (isTop) {
+            ctx.moveTo(x - 5, edgeY - shellHeight);
+            ctx.quadraticCurveTo(x + width/2, edgeY + 20, x + width + 5, edgeY - shellHeight);
+            ctx.lineTo(x - 5, edgeY - shellHeight);
+        } else {
+            ctx.moveTo(x - 5, edgeY + shellHeight);
+            ctx.quadraticCurveTo(x + width/2, edgeY - 20, x + width + 5, edgeY + shellHeight);
+            ctx.lineTo(x - 5, edgeY + shellHeight);
+        }
+        ctx.fill();
+        
+        ctx.strokeStyle = '#4c1d95';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        let centerOffsets = [0.25, 0.5, 0.75];
+        centerOffsets.forEach(offset => {
+            if (isTop) {
+                ctx.moveTo(x + width * offset, edgeY - shellHeight); 
+                ctx.lineTo(x + width * offset, edgeY + (offset === 0.5 ? 5 : 0));
+            } else {
+                ctx.moveTo(x + width * offset, edgeY + shellHeight); 
+                ctx.lineTo(x + width * offset, edgeY - (offset === 0.5 ? 5 : 0));
+            }
+        });
+        ctx.stroke();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, C_WIDTH, C_HEIGHT);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.beginPath();
+        ctx.moveTo(C_WIDTH * 0.1, 0); ctx.lineTo(C_WIDTH * 0.3, 0); 
+        ctx.lineTo(C_WIDTH * 0.6, C_HEIGHT); ctx.lineTo(C_WIDTH * 0.2, C_HEIGHT);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(C_WIDTH * 0.6, 0); ctx.lineTo(C_WIDTH * 0.8, 0); 
+        ctx.lineTo(C_WIDTH * 1.1, C_HEIGHT); ctx.lineTo(C_WIDTH * 0.7, C_HEIGHT);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        bubbles.forEach(b => {
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Gambar Kapal (Skalanya menyesuaikan lebar layar)
+        ctx.save();
+        let shipScale = Math.max(0.5, Math.min(1.2, C_WIDTH / 800));
+        ctx.translate(C_WIDTH - (140 * shipScale), C_HEIGHT - floor_height - (15 * shipScale));
+        ctx.scale(shipScale, shipScale);
+        
+        ctx.strokeStyle = '#45200c'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(25, -70); ctx.stroke();
+        ctx.fillStyle = 'rgba(150, 150, 160, 0.4)';
+        ctx.beginPath(); ctx.moveTo(28, -60); ctx.lineTo(60, -40); ctx.lineTo(35, -20); ctx.fill();
+        ctx.fillStyle = '#5c2e0e';
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(90, -5); ctx.lineTo(80, 25); ctx.lineTo(10, 25); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3e1f09'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(5, -5); ctx.lineTo(85, 5); ctx.moveTo(8, 5); ctx.lineTo(82, 15); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(25, 0, 4, 0, Math.PI*2); ctx.arc(50, 3, 4, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+
+        pipes.forEach(p => {
+            drawShellObstacle(ctx, p.x, 0, pipe_width, p.topHeight, true);
+            drawShellObstacle(ctx, p.x, p.bottomY, pipe_width, C_HEIGHT - p.bottomY, false);
+        });
+
+        ctx.lineWidth = 6; ctx.lineCap = 'round';
+        seaweeds.forEach(sw => {
+            ctx.beginPath(); ctx.strokeStyle = sw.color; ctx.moveTo(sw.x, C_HEIGHT);
+            for(let y = 0; y < sw.height; y += 10) {
+                let swayX = sw.x + Math.sin(frames * sw.speed + sw.offset + y * 0.1) * 10;
+                ctx.lineTo(swayX, C_HEIGHT - y);
+            }
+            ctx.stroke();
+        });
+
+        ctx.fillStyle = '#fcd34d'; 
+        ctx.beginPath(); ctx.moveTo(0, C_HEIGHT);
+        for(let x = 0; x <= C_WIDTH; x += 20) {
+            ctx.lineTo(x, C_HEIGHT - floor_height + Math.sin(x*0.05)*5);
+        }
+        ctx.lineTo(C_WIDTH, C_HEIGHT); ctx.fill();
+        
+        ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for(let x = 10; x < C_WIDTH; x += 60) {
+            ctx.moveTo(x, C_HEIGHT - floor_height + 15);
+            ctx.quadraticCurveTo(x + 15, C_HEIGHT - floor_height + 20, x + 30, C_HEIGHT - floor_height + 15);
+        }
+        ctx.stroke();
+
+        bottomShells.forEach(shell => {
+            ctx.save();
+            ctx.translate(shell.x, shell.y); ctx.rotate(shell.rotation);
+            ctx.font = `${shell.size}px Arial`;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(shell.emoji, 0, 0);
+            ctx.restore();
+        });
+
+        // Gambar Pemain dengan ukuran dinamis
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.rotation);
+        ctx.scale(-1, 1);
+        
+        ctx.font = `${p_radius * 2.5}px Arial`; // Ukuran font hewan membesar jika layar membesar
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(characters[selectedCharIndex].emoji, 0, 0);
+        ctx.restore();
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // Hitung skala layar sebelum mulai jalan
+    calculateScale();
+    initUI();
+    loop();
+</script>
+</body>
+</html>
